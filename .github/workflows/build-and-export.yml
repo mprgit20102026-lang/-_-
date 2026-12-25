@@ -4,69 +4,13 @@ on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
-    inputs:
-      build_android_apk:
-        description: 'Build Android APK package (Capacitor)'
-        required: false
-        default: true
-        type: boolean
 
 permissions:
   contents: read
 
 jobs:
-  verify-and-build-web:
-    name: Verify, Test & Build Web + Laptop Package
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund --legacy-peer-deps
-
-      - name: TypeScript check
-        run: npm run lint
-
-      - name: Run unit tests
-        run: npm test
-
-      - name: Build production bundle
-        run: npm run build
-
-      - name: Assemble portable Laptop bundle (USB-C / Type-C ready)
-        run: |
-          mkdir -p laptop-package/web
-          cp -r dist/* laptop-package/web/
-          cp scripts/laptop/start-windows.bat laptop-package/
-          cp scripts/laptop/start-windows.ps1 laptop-package/
-          cp scripts/laptop/start-mac-linux.sh laptop-package/
-          cp scripts/laptop/README-LAPTOP-AR.txt laptop-package/
-          chmod +x laptop-package/start-mac-linux.sh
-
-      - name: Upload Web Build Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: fatoortak-bi-eidak-web
-          path: dist/
-          retention-days: 30
-
-      - name: Upload Portable Laptop Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: fatoortak-bi-eidak-laptop
-          path: laptop-package/
-          retention-days: 30
-
-  build-android-apk:
-    name: Export Android APK (Capacitor)
-    needs: verify-and-build-web
-    if: github.event_name == 'workflow_dispatch' && inputs.build_android_apk == true
+  build-unified-package:
+    name: Build Unified Package (Web + Laptop + Android APK)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -83,13 +27,19 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Download built web bundle
-        uses: actions/download-artifact@v4
-        with:
-          name: fatoortak-bi-eidak-web
-          path: dist/
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund --legacy-peer-deps
 
-      - name: Install Capacitor CLI & Android platform
+      - name: TypeScript check
+        run: npm run lint
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Build Android APK (Capacitor 7)
         run: |
           npm install --no-save --legacy-peer-deps @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
           cat <<'EOF' > capacitor.config.json
@@ -101,16 +51,26 @@ jobs:
           EOF
           npx cap add android
           npx cap sync android
+          chmod +x android/gradlew
+          (cd android && ./gradlew assembleDebug --no-daemon)
 
-      - name: Build Debug APK
-        working-directory: android
+      - name: Assemble ONE unified download package
         run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          PKG="fatoortak-bi-eidak-complete"
+          mkdir -p "$PKG/android" "$PKG/laptop/web" "$PKG/web-dist"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$PKG/android/fatoortak-bi-eidak.apk"
+          cp -r dist/* "$PKG/laptop/web/"
+          cp scripts/laptop/start-windows.bat "$PKG/laptop/"
+          cp scripts/laptop/start-windows.ps1 "$PKG/laptop/"
+          cp scripts/laptop/start-mac-linux.sh "$PKG/laptop/"
+          cp scripts/laptop/README-LAPTOP-AR.txt "$PKG/laptop/"
+          chmod +x "$PKG/laptop/start-mac-linux.sh"
+          cp -r dist/* "$PKG/web-dist/"
+          cp scripts/laptop/README-PACKAGE-AR.txt "$PKG/"
 
-      - name: Upload Android APK Artifact
+      - name: Upload Unified Package Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fatoortak-bi-eidak-android-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: fatoortak-bi-eidak-complete
+          path: fatoortak-bi-eidak-complete/
           retention-days: 30
