@@ -1,0 +1,575 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Hardened Primitives
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isCompanyOwner(companyId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/companies/$(companyId)) &&
+        get(/databases/$(database)/documents/companies/$(companyId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isNum(val) {
+      return val is int || val is float;
+    }
+
+    // Validation Blueprints
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'activeCompanyId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'activeCompanyId', 'createdAt', 'updatedAt']) &&
+        data.uid == request.auth.uid &&
+        data.uid == userId &&
+        isValidId(data.uid) &&
+        isStr(data.email, 3, 200) &&
+        isStr(data.displayName, 1, 120) &&
+        isStr(data.activeCompanyId, 0, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCompany(data, companyId) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'name', 'branchName', 'activity', 'currencyCode',
+          'taxRate', 'invoicePrefix', 'nextDocNumber', 'nextVoucherNumber',
+          'nextJournalNumber', 'fiscalYear', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerUid', 'name', 'branchName', 'activity', 'currencyCode',
+          'taxRate', 'invoicePrefix', 'nextDocNumber', 'nextVoucherNumber',
+          'nextJournalNumber', 'fiscalYear', 'taxId', 'address', 'phone',
+          'defaultTemplateId', 'lastBackupAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == companyId &&
+        isValidId(data.id) &&
+        data.ownerUid == request.auth.uid &&
+        isStr(data.name, 1, 100) &&
+        isStr(data.branchName, 1, 80) &&
+        data.activity in ['trade', 'services', 'manufacturing', 'contracting', 'pharmacy'] &&
+        isStr(data.currencyCode, 3, 6) &&
+        isNum(data.taxRate) && data.taxRate >= 0 && data.taxRate <= 100 &&
+        isStr(data.invoicePrefix, 1, 12) &&
+        isNum(data.nextDocNumber) && data.nextDocNumber >= 1 &&
+        isNum(data.nextVoucherNumber) && data.nextVoucherNumber >= 1 &&
+        isNum(data.nextJournalNumber) && data.nextJournalNumber >= 1 &&
+        isStr(data.fiscalYear, 4, 12) &&
+        isOptStr(data, 'taxId', 40) &&
+        isOptStr(data, 'address', 200) &&
+        isOptStr(data, 'phone', 40) &&
+        isOptStr(data, 'defaultTemplateId', 40) &&
+        isOptStr(data, 'lastBackupAt', 60) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAccount(data, companyId, accountId) {
+      return data.keys().hasAll([
+          'id', 'companyId', 'ownerUid', 'code', 'name', 'type', 'nature',
+          'isSystem', 'isCashOrBank', 'openingBalance', 'balance', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'companyId', 'ownerUid', 'code', 'name', 'type', 'nature',
+          'parentCode', 'isSystem', 'isCashOrBank', 'openingBalance', 'balance',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == accountId &&
+        data.companyId == companyId &&
+        data.ownerUid == request.auth.uid &&
+        isStr(data.code, 1, 20) &&
+        isStr(data.name, 1, 120) &&
+        data.type in ['asset', 'liability', 'equity', 'revenue', 'expense'] &&
+        data.nature in ['debit', 'credit'] &&
+        isOptStr(data, 'parentCode', 20) &&
+        data.isSystem is bool &&
+        data.isCashOrBank is bool &&
+        isNum(data.openingBalance) &&
+        isNum(data.balance) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidContact(data, companyId, contactId) {
+      return data.keys().hasAll([
+          'id', 'companyId', 'ownerUid', 'type', 'name',
+          'creditLimit', 'openingBalance', 'balance', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'companyId', 'ownerUid', 'type', 'name', 'phone', 'email',
+          'taxId', 'address', 'creditLimit', 'openingBalance', 'balance',
+          'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == contactId &&
+        data.companyId == companyId &&
+        data.ownerUid == request.auth.uid &&
+        data.type in ['customer', 'supplier', 'both'] &&
+        isStr(data.name, 1, 120) &&
+        isOptStr(data, 'phone', 40) &&
+        isOptStr(data, 'email', 160) &&
+        isOptStr(data, 'taxId', 40) &&
+        isOptStr(data, 'address', 200) &&
+        isOptStr(data, 'notes', 400) &&
+        isNum(data.creditLimit) && data.creditLimit >= 0 &&
+        isNum(data.openingBalance) &&
+        isNum(data.balance) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data, companyId, productId) {
+      return data.keys().hasAll([
+          'id', 'companyId', 'ownerUid', 'name', 'unit',
+          'salePrice', 'costPrice', 'stockQty', 'reorderLevel',
+          'trackInventory', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'companyId', 'ownerUid', 'sku', 'barcode', 'name', 'unit',
+          'category', 'salePrice', 'costPrice', 'stockQty', 'reorderLevel',
+          'trackInventory', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == productId &&
+        data.companyId == companyId &&
+        data.ownerUid == request.auth.uid &&
+        isOptStr(data, 'sku', 40) &&
+        isOptStr(data, 'barcode', 64) &&
+        isStr(data.name, 1, 120) &&
+        isStr(data.unit, 1, 30) &&
+        isOptStr(data, 'category', 60) &&
+        isNum(data.salePrice) && data.salePrice >= 0 &&
+        isNum(data.costPrice) && data.costPrice >= 0 &&
+        isNum(data.stockQty) &&
+        isNum(data.reorderLevel) && data.reorderLevel >= 0 &&
+        data.trackInventory is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDocument(data, companyId, docId) {
+      return data.keys().hasAll([
+          'id', 'companyId', 'ownerUid', 'docType', 'docNumber', 'date', 'status',
+          'currencyCode', 'taxRate', 'discountAmount', 'subtotal', 'taxAmount',
+          'totalAmount', 'paidAmount', 'remainingAmount', 'lines', 'idempotencyKey',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'companyId', 'ownerUid', 'docType', 'docNumber', 'date', 'dueDate',
+          'status', 'contactId', 'contactName', 'contactTaxId', 'currencyCode',
+          'taxRate', 'discountAmount', 'subtotal', 'taxAmount', 'totalAmount',
+          'paidAmount', 'remainingAmount', 'templateId', 'paymentMethod',
+          'treasuryAccountId', 'notes', 'terms', 'lines', 'idempotencyKey',
+          'linkedJournalId', 'convertedFromDocId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == docId &&
+        data.companyId == companyId &&
+        data.ownerUid == request.auth.uid &&
+        data.docType in [
+          'sales_invoice', 'purchase_invoice', 'quote', 'sales_order',
+          'purchase_order', 'credit_note', 'debit_note', 'admin_doc'
+        ] &&
+        isStr(data.docNumber, 1, 40) &&
+        isStr(data.date, 8, 20) &&
+        isOptStr(data, 'dueDate', 20) &&
+        data.status in ['draft', 'issued', 'partial', 'paid', 'converted', 'cancelled'] &&
+        isOptStr(data, 'contactId', 128) &&
+        isOptStr(data, 'contactName', 120) &&
+        isOptStr(data, 'contactTaxId', 40) &&
+        isStr(data.currencyCode, 3, 6) &&
+        isNum(data.taxRate) && data.taxRate >= 0 && data.taxRate <= 100 &&
+        isNum(data.discountAmount) && data.discountAmount >= 0 &&
+        isNum(data.subtotal) && data.subtotal >= 0 &&
+        isNum(data.taxAmount) && data.taxAmount >= 0 &&
+        isNum(data.totalAmount) && data.totalAmount >= 0 &&
+        isNum(data.paidAmount) && data.paidAmount >= 0 &&
+        isNum(data.remainingAmount) && data.remainingAmount >= 0 &&
+        isOptStr(data, 'templateId', 40) &&
+        isOptStr(data, 'paymentMethod', 30) &&
+        isOptStr(data, 'treasuryAccountId', 128) &&
+        isOptStr(data, 'notes', 800) &&
+        isOptStr(data, 'terms', 800) &&
+        data.lines is list && data.lines.size() >= 1 && data.lines.size() <= 50 &&
+        data.lines[0] is map &&
+        isStr(data.idempotencyKey, 1, 128) &&
+        isOptStr(data, 'linkedJournalId', 128) &&
+        isOptStr(data, 'convertedFromDocId', 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVoucher(data, companyId, voucherId) {
+      return data.keys().hasAll([
+          'id', 'companyId', 'ownerUid', 'voucherType', 'voucherNumber', 'date',
+          'amount', 'currencyCode', 'treasuryAccountId', 'treasuryAccountName',
+          'counterAccountId', 'counterAccountName', 'status', 'idempotencyKey',
+          'linkedJournalId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'companyId', 'ownerUid', 'voucherType', 'voucherNumber', 'date',
+          'amount', 'currencyCode', 'paymentMethod', 'treasuryAccountId',
+          'treasuryAccountName', 'counterAccountId', 'counterAccountName',
+          'contactId', 'contactName', 'linkedDocId', 'linkedDocNumber',
+          'memo', 'status', 'idempotencyKey', 'linkedJournalId', 'reversalOfId',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == voucherId &&
+        data.companyId == companyId &&
+        data.ownerUid == request.auth.uid &&
+        data.voucherType in ['receipt', 'payment'] &&
+        isStr(data.voucherNumber, 1, 40) &&
+        isStr(data.date, 8, 20) &&
+        isNum(data.amount) && data.amount > 0 &&
+        isStr(data.currencyCode, 3, 6) &&
+        isOptStr(data, 'paymentMethod', 30) &&
+        isStr(data.treasuryAccountId, 1, 128) &&
+        isStr(data.treasuryAccountName, 1, 120) &&
+        isStr(data.counterAccountId, 1, 128) &&
+        isStr(data.counterAccountName, 1, 120) &&
+        isOptStr(data, 'contactId', 128) &&
+        isOptStr(data, 'contactName', 120) &&
+        isOptStr(data, 'linkedDocId', 128) &&
+        isOptStr(data, 'linkedDocNumber', 40) &&
+        isOptStr(data, 'memo', 400) &&
+        data.status in ['posted', 'reversed'] &&
+        isStr(data.idempotencyKey, 1, 128) &&
+        isStr(data.linkedJournalId, 1, 128) &&
+        isOptStr(data, 'reversalOfId', 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidJournalEntry(data, companyId, entryId) {
+      return data.keys().hasAll([
+          'id', 'companyId', 'ownerUid', 'entryNumber', 'date', 'sourceType',
+          'idempotencyKey', 'lines', 'totalDebit', 'totalCredit', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'companyId', 'ownerUid', 'entryNumber', 'date', 'memo',
+          'sourceType', 'sourceId', 'idempotencyKey', 'lines', 'totalDebit',
+          'totalCredit', 'status', 'reversalOfId', 'reversedByEntryId',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == entryId &&
+        data.companyId == companyId &&
+        data.ownerUid == request.auth.uid &&
+        isStr(data.entryNumber, 1, 40) &&
+        isStr(data.date, 8, 20) &&
+        isOptStr(data, 'memo', 500) &&
+        data.sourceType in ['manual', 'document', 'voucher', 'closing', 'reversal', 'opening'] &&
+        isOptStr(data, 'sourceId', 128) &&
+        isStr(data.idempotencyKey, 1, 128) &&
+        data.lines is list && data.lines.size() >= 2 && data.lines.size() <= 50 &&
+        data.lines[0] is map &&
+        isNum(data.totalDebit) && data.totalDebit > 0 &&
+        isNum(data.totalCredit) && data.totalCredit > 0 &&
+        data.totalDebit == data.totalCredit &&
+        data.status in ['posted', 'reversed'] &&
+        isOptStr(data, 'reversalOfId', 128) &&
+        isOptStr(data, 'reversedByEntryId', 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data, companyId, logId) {
+      return data.keys().hasAll(['id', 'companyId', 'ownerUid', 'action', 'entityType', 'summary', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'companyId', 'ownerUid', 'action', 'entityType', 'entityId', 'summary', 'actorEmail', 'createdAt']) &&
+        data.id == logId &&
+        data.companyId == companyId &&
+        data.ownerUid == request.auth.uid &&
+        isStr(data.action, 1, 60) &&
+        isStr(data.entityType, 1, 40) &&
+        isOptStr(data, 'entityId', 128) &&
+        isStr(data.summary, 1, 300) &&
+        isOptStr(data, 'actorEmail', 200) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidIdempotency(data, companyId, key) {
+      return data.keys().hasAll(['key', 'companyId', 'ownerUid', 'resourceType', 'resourceId', 'createdAt']) &&
+        data.keys().hasOnly(['key', 'companyId', 'ownerUid', 'resourceType', 'resourceId', 'createdAt']) &&
+        data.key == key &&
+        data.companyId == companyId &&
+        data.ownerUid == request.auth.uid &&
+        isStr(data.resourceType, 1, 40) &&
+        isStr(data.resourceId, 1, 128) &&
+        data.createdAt is timestamp;
+    }
+
+    // Users Collection (Strict PII Isolation)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'activeCompanyId', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Companies (Multi-Tenant Master Root)
+    match /companies/{companyId} {
+      allow get: if isValidId(companyId) && isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isValidId(companyId) &&
+        isSignedIn() &&
+        isValidCompany(incoming(), companyId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(companyId) &&
+        isSignedIn() &&
+        isValidCompany(incoming(), companyId) &&
+        existing().ownerUid == request.auth.uid &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'branchName', 'activity', 'currencyCode', 'taxRate',
+          'invoicePrefix', 'nextDocNumber', 'nextVoucherNumber', 'nextJournalNumber',
+          'fiscalYear', 'taxId', 'address', 'phone', 'defaultTemplateId',
+          'lastBackupAt', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      // Chart of Accounts
+      match /accounts/{accountId} {
+        allow get: if isValidId(companyId) && isValidId(accountId) && isCompanyOwner(companyId);
+        allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isValidId(companyId) && isValidId(accountId) &&
+          isSignedIn() &&
+          isValidAccount(incoming(), companyId, accountId) &&
+          isCompanyOwner(companyId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(companyId) && isValidId(accountId) &&
+          isSignedIn() &&
+          isValidAccount(incoming(), companyId, accountId) &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().companyId == existing().companyId &&
+          incoming().id == existing().id &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'parentCode', 'isCashOrBank', 'openingBalance', 'balance', 'updatedAt'
+          ]);
+        allow delete: if isValidId(companyId) && isValidId(accountId) &&
+          isCompanyOwner(companyId) &&
+          existing().isSystem == false &&
+          existing().balance == 0;
+      }
+
+      // Contacts (Customers & Suppliers - PII isolated to owner)
+      match /contacts/{contactId} {
+        allow get: if isValidId(companyId) && isValidId(contactId) && isCompanyOwner(companyId);
+        allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isValidId(companyId) && isValidId(contactId) &&
+          isSignedIn() &&
+          isValidContact(incoming(), companyId, contactId) &&
+          isCompanyOwner(companyId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(companyId) && isValidId(contactId) &&
+          isSignedIn() &&
+          isValidContact(incoming(), companyId, contactId) &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().companyId == existing().companyId &&
+          incoming().id == existing().id &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'type', 'name', 'phone', 'email', 'taxId', 'address',
+            'creditLimit', 'openingBalance', 'balance', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isValidId(companyId) && isValidId(contactId) &&
+          isCompanyOwner(companyId) &&
+          existing().balance == 0;
+      }
+
+      // Products & Inventory
+      match /products/{productId} {
+        allow get: if isValidId(companyId) && isValidId(productId) && isCompanyOwner(companyId);
+        allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isValidId(companyId) && isValidId(productId) &&
+          isSignedIn() &&
+          isValidProduct(incoming(), companyId, productId) &&
+          isCompanyOwner(companyId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(companyId) && isValidId(productId) &&
+          isSignedIn() &&
+          isValidProduct(incoming(), companyId, productId) &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().companyId == existing().companyId &&
+          incoming().id == existing().id &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'sku', 'barcode', 'name', 'unit', 'category', 'salePrice',
+            'costPrice', 'stockQty', 'reorderLevel', 'trackInventory', 'updatedAt'
+          ]);
+        allow delete: if isValidId(companyId) && isValidId(productId) &&
+          isCompanyOwner(companyId);
+      }
+
+      // Commercial Documents (Unified Fawater.net Documents)
+      match /documents/{docId} {
+        allow get: if isValidId(companyId) && isValidId(docId) && isCompanyOwner(companyId);
+        allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isValidId(companyId) && isValidId(docId) &&
+          isSignedIn() &&
+          isValidDocument(incoming(), companyId, docId) &&
+          isCompanyOwner(companyId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(companyId) && isValidId(docId) &&
+          isSignedIn() &&
+          isValidDocument(incoming(), companyId, docId) &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().companyId == existing().companyId &&
+          incoming().id == existing().id &&
+          incoming().idempotencyKey == existing().idempotencyKey &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            // Action: Draft Edit
+            (existing().status == 'draft' &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'date', 'dueDate', 'status', 'contactId', 'contactName', 'contactTaxId',
+                'taxRate', 'discountAmount', 'subtotal', 'taxAmount', 'totalAmount',
+                'paidAmount', 'remainingAmount', 'templateId', 'paymentMethod',
+                'treasuryAccountId', 'notes', 'terms', 'lines', 'linkedJournalId', 'updatedAt'
+              ])) ||
+            // Action: Payment / Status Settlement / Conversion
+            (existing().status != 'cancelled' &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'paidAmount', 'remainingAmount', 'updatedAt'
+              ]))
+          );
+        allow delete: if isValidId(companyId) && isValidId(docId) &&
+          isCompanyOwner(companyId) &&
+          existing().status == 'draft';
+      }
+
+      // Receipt & Payment Vouchers (Immutable after posting; reversal only)
+      match /vouchers/{voucherId} {
+        allow get: if isValidId(companyId) && isValidId(voucherId) && isCompanyOwner(companyId);
+        allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isValidId(companyId) && isValidId(voucherId) &&
+          isSignedIn() &&
+          isValidVoucher(incoming(), companyId, voucherId) &&
+          isCompanyOwner(companyId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(companyId) && isValidId(voucherId) &&
+          isSignedIn() &&
+          isValidVoucher(incoming(), companyId, voucherId) &&
+          existing().ownerUid == request.auth.uid &&
+          existing().status == 'posted' &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().companyId == existing().companyId &&
+          incoming().id == existing().id &&
+          incoming().amount == existing().amount &&
+          incoming().idempotencyKey == existing().idempotencyKey &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+          incoming().status == 'reversed';
+        allow delete: if false;
+      }
+
+      // Journal Entries (Immutable Double-Entry Ledger; reversal only)
+      match /journalEntries/{entryId} {
+        allow get: if isValidId(companyId) && isValidId(entryId) && isCompanyOwner(companyId);
+        allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isValidId(companyId) && isValidId(entryId) &&
+          isSignedIn() &&
+          isValidJournalEntry(incoming(), companyId, entryId) &&
+          isCompanyOwner(companyId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(companyId) && isValidId(entryId) &&
+          isSignedIn() &&
+          isValidJournalEntry(incoming(), companyId, entryId) &&
+          existing().ownerUid == request.auth.uid &&
+          existing().status == 'posted' &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().companyId == existing().companyId &&
+          incoming().id == existing().id &&
+          incoming().totalDebit == existing().totalDebit &&
+          incoming().totalCredit == existing().totalCredit &&
+          incoming().idempotencyKey == existing().idempotencyKey &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reversedByEntryId', 'updatedAt']) &&
+          incoming().status == 'reversed';
+        allow delete: if false;
+      }
+
+      // Audit Logs (Append-only)
+      match /auditLogs/{logId} {
+        allow get: if isValidId(companyId) && isValidId(logId) && isCompanyOwner(companyId);
+        allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isValidId(companyId) && isValidId(logId) &&
+          isSignedIn() &&
+          isValidAuditLog(incoming(), companyId, logId) &&
+          isCompanyOwner(companyId) &&
+          incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+
+      // Idempotency Guard Collection (Create-only)
+      match /idempotency/{key} {
+        allow get: if isValidId(companyId) && isValidId(key) && isCompanyOwner(companyId);
+        allow list: if false;
+        allow create: if isValidId(companyId) && isValidId(key) &&
+          isSignedIn() &&
+          isValidIdempotency(incoming(), companyId, key) &&
+          isCompanyOwner(companyId) &&
+          incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+  }
+}

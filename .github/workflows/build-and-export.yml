@@ -1,0 +1,117 @@
+name: Build & Export Fatoortak Bi Eidak
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      build_android_apk:
+        description: 'Build Android APK package (Capacitor)'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-build-web:
+    name: Verify, Test & Build Web + Laptop Package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript check
+        run: npm run lint
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Assemble portable Laptop bundle (USB-C / Type-C ready)
+        run: |
+          mkdir -p laptop-package/web
+          cp -r dist/* laptop-package/web/
+          cp scripts/laptop/start-windows.bat laptop-package/
+          cp scripts/laptop/start-windows.ps1 laptop-package/
+          cp scripts/laptop/start-mac-linux.sh laptop-package/
+          cp scripts/laptop/README-LAPTOP-AR.txt laptop-package/
+          chmod +x laptop-package/start-mac-linux.sh
+
+      - name: Upload Web Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fatoortak-bi-eidak-web
+          path: dist/
+          retention-days: 30
+
+      - name: Upload Portable Laptop Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fatoortak-bi-eidak-laptop
+          path: laptop-package/
+          retention-days: 30
+
+  build-android-apk:
+    name: Export Android APK (Capacitor)
+    needs: verify-and-build-web
+    if: github.event_name == 'workflow_dispatch' && inputs.build_android_apk == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Download built web bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: fatoortak-bi-eidak-web
+          path: dist/
+
+      - name: Install Capacitor CLI & Android platform
+        run: |
+          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+          cat <<'EOF' > capacitor.config.json
+          {
+            "appId": "com.fatoortak.bieidak",
+            "appName": "فاتورتك بإيدك",
+            "webDir": "dist",
+            "bundledWebRuntime": false
+          }
+          EOF
+          npx cap add android
+          npx cap sync android
+
+      - name: Build Debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Upload Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fatoortak-bi-eidak-android-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30

@@ -1,0 +1,6 @@
+{
+  "name": "فاتورتك بإيدك",
+  "description": "نظام متكامل لإدارة الفواتير والمحاسبة المزدوجة والمخزون والشركات — كل أعمالك وحساباتك بين يديك.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

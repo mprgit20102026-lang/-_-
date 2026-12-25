@@ -1,0 +1,281 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile isolated to its owner.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "activeCompanyId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "activeCompanyId", "createdAt", "updatedAt"]
+    },
+    "Company": {
+      "title": "Company",
+      "description": "Isolated tenant company record owning the unified accounting and invoicing workspace.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "branchName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "activity": { "type": "string", "enum": ["trade", "services", "manufacturing", "contracting", "pharmacy"] },
+        "currencyCode": { "type": "string", "minLength": 3, "maxLength": 6 },
+        "taxRate": { "type": "number" },
+        "invoicePrefix": { "type": "string", "minLength": 1, "maxLength": 12 },
+        "nextDocNumber": { "type": "number" },
+        "nextVoucherNumber": { "type": "number" },
+        "nextJournalNumber": { "type": "number" },
+        "fiscalYear": { "type": "string", "minLength": 4, "maxLength": 12 },
+        "taxId": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "defaultTemplateId": { "type": "string", "maxLength": 40 },
+        "lastBackupAt": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "name", "branchName", "activity", "currencyCode", "taxRate", "invoicePrefix", "nextDocNumber", "nextVoucherNumber", "nextJournalNumber", "fiscalYear", "createdAt", "updatedAt"]
+    },
+    "Account": {
+      "title": "Account",
+      "description": "Chart of accounts node with live double-entry balance.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "type": { "type": "string", "enum": ["asset", "liability", "equity", "revenue", "expense"] },
+        "nature": { "type": "string", "enum": ["debit", "credit"] },
+        "parentCode": { "type": "string", "maxLength": 20 },
+        "isSystem": { "type": "boolean" },
+        "isCashOrBank": { "type": "boolean" },
+        "openingBalance": { "type": "number" },
+        "balance": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "companyId", "ownerUid", "code", "name", "type", "nature", "isSystem", "isCashOrBank", "openingBalance", "balance", "createdAt", "updatedAt"]
+    },
+    "Contact": {
+      "title": "Contact",
+      "description": "Customer or supplier master record with running balance.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["customer", "supplier", "both"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "taxId": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 200 },
+        "creditLimit": { "type": "number" },
+        "openingBalance": { "type": "number" },
+        "balance": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "companyId", "ownerUid", "type", "name", "creditLimit", "openingBalance", "balance", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Inventory item linked automatically to sales and purchase documents.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sku": { "type": "string", "maxLength": 40 },
+        "barcode": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "category": { "type": "string", "maxLength": 60 },
+        "salePrice": { "type": "number" },
+        "costPrice": { "type": "number" },
+        "stockQty": { "type": "number" },
+        "reorderLevel": { "type": "number" },
+        "trackInventory": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "companyId", "ownerUid", "name", "unit", "salePrice", "costPrice", "stockQty", "reorderLevel", "trackInventory", "createdAt", "updatedAt"]
+    },
+    "CommercialDocument": {
+      "title": "CommercialDocument",
+      "description": "Unified document for invoices, quotes, orders, credit/debit notes, and administrative docs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "docType": { "type": "string", "enum": ["sales_invoice", "purchase_invoice", "quote", "sales_order", "purchase_order", "credit_note", "debit_note", "admin_doc"] },
+        "docNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["draft", "issued", "partial", "paid", "converted", "cancelled"] },
+        "contactId": { "type": "string", "maxLength": 128 },
+        "contactName": { "type": "string", "maxLength": 120 },
+        "contactTaxId": { "type": "string", "maxLength": 40 },
+        "currencyCode": { "type": "string", "minLength": 3, "maxLength": 6 },
+        "taxRate": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "subtotal": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "remainingAmount": { "type": "number" },
+        "templateId": { "type": "string", "maxLength": 40 },
+        "paymentMethod": { "type": "string", "maxLength": 30 },
+        "treasuryAccountId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 800 },
+        "terms": { "type": "string", "maxLength": 800 },
+        "lines": { "type": "array" },
+        "idempotencyKey": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "linkedJournalId": { "type": "string", "maxLength": 128 },
+        "convertedFromDocId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "companyId", "ownerUid", "docType", "docNumber", "date", "status", "currencyCode", "taxRate", "discountAmount", "subtotal", "taxAmount", "totalAmount", "paidAmount", "remainingAmount", "lines", "idempotencyKey", "createdAt", "updatedAt"]
+    },
+    "Voucher": {
+      "title": "Voucher",
+      "description": "Receipt or payment voucher posted atomically with a balanced journal entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "voucherType": { "type": "string", "enum": ["receipt", "payment"] },
+        "voucherNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "amount": { "type": "number" },
+        "currencyCode": { "type": "string", "minLength": 3, "maxLength": 6 },
+        "paymentMethod": { "type": "string", "maxLength": 30 },
+        "treasuryAccountId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "treasuryAccountName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "counterAccountId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "counterAccountName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "contactId": { "type": "string", "maxLength": 128 },
+        "contactName": { "type": "string", "maxLength": 120 },
+        "linkedDocId": { "type": "string", "maxLength": 128 },
+        "linkedDocNumber": { "type": "string", "maxLength": 40 },
+        "memo": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["posted", "reversed"] },
+        "idempotencyKey": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "linkedJournalId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reversalOfId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "companyId", "ownerUid", "voucherType", "voucherNumber", "date", "amount", "currencyCode", "treasuryAccountId", "treasuryAccountName", "counterAccountId", "counterAccountName", "status", "idempotencyKey", "linkedJournalId", "createdAt", "updatedAt"]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Immutable double-entry accounting journal record (corrections via reversal only).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entryNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "memo": { "type": "string", "maxLength": 500 },
+        "sourceType": { "type": "string", "enum": ["manual", "document", "voucher", "closing", "reversal", "opening"] },
+        "sourceId": { "type": "string", "maxLength": 128 },
+        "idempotencyKey": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "lines": { "type": "array" },
+        "totalDebit": { "type": "number" },
+        "totalCredit": { "type": "number" },
+        "status": { "type": "string", "enum": ["posted", "reversed"] },
+        "reversalOfId": { "type": "string", "maxLength": 128 },
+        "reversedByEntryId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "companyId", "ownerUid", "entryNumber", "date", "sourceType", "idempotencyKey", "lines", "totalDebit", "totalCredit", "status", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only operational audit record for traceability.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "entityType": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "companyId", "ownerUid", "action", "entityType", "summary", "createdAt"]
+    },
+    "IdempotencyLock": {
+      "title": "IdempotencyLock",
+      "description": "Unique lock preventing duplicate document, voucher, or journal posting.",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "resourceType": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "resourceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["key", "companyId", "ownerUid", "resourceType", "resourceId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profile isolated to ownerUid."
+    },
+    "/companies/{companyId}": {
+      "schema": { "$ref": "#/entities/Company" },
+      "description": "Tenant company workspace owned by ownerUid."
+    },
+    "/companies/{companyId}/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/Account" },
+      "description": "Chart of accounts nodes and running balances."
+    },
+    "/companies/{companyId}/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/Contact" },
+      "description": "Customer and supplier directory and running balances."
+    },
+    "/companies/{companyId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Products, pricing, and tracked inventory quantities."
+    },
+    "/companies/{companyId}/documents/{docId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Unified Fawater.net commercial and administrative documents."
+    },
+    "/companies/{companyId}/vouchers/{voucherId}": {
+      "schema": { "$ref": "#/entities/Voucher" },
+      "description": "Receipt and payment vouchers linked to treasury and journal entries."
+    },
+    "/companies/{companyId}/journalEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/JournalEntry" },
+      "description": "Immutable double-entry accounting ledger entries."
+    },
+    "/companies/{companyId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only operational audit trail."
+    },
+    "/companies/{companyId}/idempotency/{key}": {
+      "schema": { "$ref": "#/entities/IdempotencyLock" },
+      "description": "Create-only idempotency guards preventing duplicate posting."
+    }
+  }
+}
