@@ -1,100 +1,302 @@
-import { LockKeyhole, Moon, ShieldCheck, Sun } from 'lucide-react';
-import { BrandMark } from './BrandMark';
+import { useState } from 'react';
+import { Lock, Mail, Moon, ShieldCheck, Smartphone, Sun } from 'lucide-react';
+import { APP_ASSETS } from '../data/assets';
+import { APP_IDENTITY } from '../data/navigation';
+import { isCapacitorNative } from '../lib/firebase';
 import type { ThemeMode } from '../types/erp';
 
 interface AuthGateScreenProps {
   theme: ThemeMode;
-  onToggleTheme: (next: ThemeMode) => void;
-  onSignIn: () => void;
+  onToggleTheme: (theme: ThemeMode) => void;
+  onSignInGoogle: () => void;
+  onSignInGoogleRedirect: () => void;
+  onEmailSignIn: (email: string, password: string) => Promise<void>;
+  onEmailSignUp: (email: string, password: string) => Promise<void>;
+  onResetPassword: (email: string) => Promise<void>;
   isSigningIn: boolean;
   notice?: string | null;
+  successNotice?: string | null;
 }
 
 export function AuthGateScreen({
   theme,
   onToggleTheme,
-  onSignIn,
+  onSignInGoogle,
+  onSignInGoogleRedirect,
+  onEmailSignIn,
+  onEmailSignUp,
+  onResetPassword,
   isSigningIn,
   notice,
+  successNotice,
 }: AuthGateScreenProps) {
-  const isDark = theme === 'dark';
+  const [mode, setMode] = useState<'google' | 'email'>(() =>
+    isCapacitorNative() ? 'email' : 'google',
+  );
+  const [emailTab, setEmailTab] = useState<'login' | 'register'>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [localError, setLocalError] = useState<string | null>(null);
+  const isNative = isCapacitorNative();
+
+  const handleEmailSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLocalError(null);
+    if (!email.trim() || !password) {
+      setLocalError('أدخل البريد الإلكتروني وكلمة المرور.');
+      return;
+    }
+    if (emailTab === 'register' && password.length < 6) {
+      setLocalError('كلمة المرور يجب أن تكون 6 أحرف على الأقل.');
+      return;
+    }
+    if (emailTab === 'login') {
+      await onEmailSignIn(email, password);
+    } else {
+      await onEmailSignUp(email, password);
+    }
+  };
 
   return (
-    <div className="relative min-h-[100svh] flex items-center justify-center p-4 sm:p-6 text-heading">
+    <div className="min-h-[100svh] flex flex-col justify-between p-4 sm:p-8 relative overflow-hidden">
+      {/* Ambient Stage */}
       <div className="ambient-stage" aria-hidden="true">
         <div className="ambient-orb ambient-orb-royal" />
         <div className="ambient-orb ambient-orb-gold" />
       </div>
 
-      <div className="relative z-10 w-full max-w-lg surface-royal rounded-3xl border-gold-soft p-6 sm:p-8 space-y-6 anim-modal-in">
-        <div className="flex items-center justify-between gap-3">
-          <BrandMark showSlogan emblemSize="md" />
+      {/* Top Bar */}
+      <div className="relative z-10 flex items-center justify-between max-w-5xl w-full mx-auto">
+        <div className="flex items-center gap-3">
+          <img
+            src={APP_ASSETS.brandEmblem3d}
+            alt={`شعار ${APP_IDENTITY.name}`}
+            className="h-11 w-11 rounded-xl object-cover border border-gold-soft shadow-md"
+          />
+          <div>
+            <div className="text-base font-bold text-heading leading-tight">{APP_IDENTITY.name}</div>
+            <div className="text-[11px] text-accent">{APP_IDENTITY.slogan}</div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => onToggleTheme(theme === 'dark' ? 'light' : 'dark')}
+          className="flex h-10 w-10 items-center justify-center rounded-xl border hairline-divider bg-shell text-accent cursor-pointer hover:border-gold-soft"
+          aria-label={theme === 'dark' ? 'التبديل إلى الوضع الأبيض الفاتح' : 'التبديل إلى الوضع الداكن الملكي'}
+        >
+          {theme === 'dark' ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
+        </button>
+      </div>
+
+      {/* Centered Auth Card */}
+      <div className="relative z-10 max-w-md w-full mx-auto my-8 surface-royal rounded-3xl p-6 sm:p-8 space-y-5 anim-modal-in">
+        <div className="text-center space-y-2.5">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-gold-soft bg-surface-subtle">
+            <Lock className="h-6 w-6 text-accent" aria-hidden="true" />
+          </div>
+          <h1 className="text-2xl font-bold text-heading">تسجيل الدخول الإلزامي بحسابك</h1>
+          <p className="text-xs sm:text-sm text-body leading-relaxed">
+            لحماية فواتيرك ودفاتر حساباتك، يُحفظ كل شيء داخل حسابك الخاص فقط ولا يمكن تجاوز هذه البوابة دون حساب فعلي موثّق.
+          </p>
+        </div>
+
+        {/* Mode Switcher */}
+        <div className="segment-track grid grid-cols-2 gap-1 rounded-xl p-1">
           <button
             type="button"
-            onClick={() => onToggleTheme(isDark ? 'light' : 'dark')}
-            aria-label={isDark ? 'التبديل إلى الوضع الأبيض الفاتح' : 'التبديل إلى الوضع الداكن الملكي'}
-            className="flex h-10 w-10 items-center justify-center rounded-xl border hairline-divider bg-surface-subtle text-accent cursor-pointer"
+            onClick={() => {
+              setMode('google');
+              setLocalError(null);
+            }}
+            className={`min-h-[38px] rounded-lg text-xs cursor-pointer ${
+              mode === 'google' ? 'segment-active' : 'segment-idle'
+            }`}
           >
-            {isDark ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
+            حساب Google
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode('email');
+              setLocalError(null);
+            }}
+            className={`min-h-[38px] rounded-lg text-xs cursor-pointer ${
+              mode === 'email' ? 'segment-active' : 'segment-idle'
+            }`}
+          >
+            البريد وكلمة المرور
           </button>
         </div>
 
-        <div className="space-y-2.5 border-t hairline-divider pt-6 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-surface-subtle border border-gold-soft text-accent">
-            <LockKeyhole className="h-6 w-6" aria-hidden="true" />
+        {isNative && mode === 'google' && (
+          <div className="flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-[11px] leading-relaxed text-heading">
+            <Smartphone className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              داخل تطبيق Android (APK)، تمنع Google نوافذ الدخول المدمجة في بعض الأجهزة. يُنصح باستخدام تبويب <strong>البريد وكلمة المرور</strong> للدخول السلس مباشرة.
+            </span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-heading">
-            تسجيل الدخول الإلزامي بحسابك
-          </h1>
-          <p className="text-xs sm:text-sm leading-relaxed text-body max-w-md mx-auto">
-            لحماية فواتيرك ودفاتر حساباتك، يتطلب «فاتورتك بإيدك» تسجيل الدخول عبر حساب Google قبل الوصول إلى قاعدة البيانات الموحّدة ومركز الفواتير والمحاسبة المتكاملة.
-          </p>
-        </div>
-
-        <div className="rounded-2xl border hairline-divider bg-surface-subtle p-4 space-y-2 text-xs text-body">
-          <div className="flex items-start gap-2.5">
-            <ShieldCheck className="h-4 w-4 text-accent shrink-0 mt-0.5" aria-hidden="true" />
-            <span>عزل كامل لبيانات شركتك وقيودك المحاسبية والمخزنية في قاعدة بيانات محمية.</span>
-          </div>
-          <div className="flex items-start gap-2.5">
-            <ShieldCheck className="h-4 w-4 text-accent shrink-0 mt-0.5" aria-hidden="true" />
-            <span>إمكانية حفظ النسخ الاحتياطية واستعادتها عبر Google Drive بإذنك الصريح فقط.</span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={onSignIn}
-          disabled={isSigningIn}
-          className="gsi-material-button flex min-h-[50px] w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-5 text-sm font-bold text-slate-900 shadow-sm transition-all hover:bg-slate-50 hover:shadow-md disabled:opacity-65 cursor-pointer"
-        >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 48 48"
-            aria-hidden="true"
-            className="shrink-0"
-          >
-            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-          </svg>
-          <span>{isSigningIn ? 'جارٍ تسجيل الدخول...' : 'تسجيل الدخول باستخدام Google'}</span>
-        </button>
-
-        {notice && (
-          <p
-            role="alert"
-            className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs leading-relaxed text-heading text-center"
-          >
-            {notice}
-          </p>
         )}
 
-        <p className="text-[11px] text-center text-subtle">
-          لا توجد كلمات مرور وهمية ولا يُسمح بتجاوز هذه البوابة دون حساب فعلي موثّق.
+        {(notice || localError) && (
+          <div
+            role="alert"
+            className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs leading-relaxed text-heading"
+          >
+            {localError || notice}
+          </div>
+        )}
+
+        {successNotice && (
+          <div
+            role="status"
+            className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs leading-relaxed text-heading"
+          >
+            {successNotice}
+          </div>
+        )}
+
+        {mode === 'google' ? (
+          <div className="space-y-3">
+            <div className="space-y-2 rounded-2xl border hairline-divider bg-surface-subtle p-4 text-xs text-body">
+              <div className="flex items-start gap-2.5">
+                <ShieldCheck className="h-4 w-4 text-accent shrink-0 mt-0.5" aria-hidden="true" />
+                <span>عزل كامل لبيانات شركتك وقيودك المحاسبية والمخزنية في حسابك فقط.</span>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <ShieldCheck className="h-4 w-4 text-accent shrink-0 mt-0.5" aria-hidden="true" />
+                <span>النسخ الاحتياطي عبر Google Drive يُحفظ في حسابك أنت وبإذنك الصريح فقط.</span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onSignInGoogle}
+              disabled={isSigningIn}
+              className="w-full min-h-[50px] rounded-2xl border hairline-divider bg-white text-[#1f1f1f] hover:bg-slate-50 font-semibold text-sm flex items-center justify-center gap-3 shadow-sm cursor-pointer disabled:opacity-60 transition-colors"
+            >
+              <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                />
+              </svg>
+              <span>{isSigningIn ? 'جارٍ الاتصال بـ Google...' : 'تسجيل الدخول باستخدام Google'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onSignInGoogleRedirect}
+              disabled={isSigningIn}
+              className="w-full min-h-[40px] rounded-xl border hairline-divider bg-surface-subtle text-xs font-medium text-body hover:text-heading hover:border-gold-soft cursor-pointer disabled:opacity-60"
+            >
+              الدخول بـ Google عبر إعادة التوجيه (في حال حُظرت النافذة)
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={(e) => void handleEmailSubmit(e)} className="space-y-3.5">
+            <div className="segment-track grid grid-cols-2 gap-1 rounded-xl p-1">
+              <button
+                type="button"
+                onClick={() => setEmailTab('login')}
+                className={`min-h-[34px] rounded-lg text-xs cursor-pointer ${
+                  emailTab === 'login' ? 'segment-active' : 'segment-idle'
+                }`}
+              >
+                تسجيل الدخول
+              </button>
+              <button
+                type="button"
+                onClick={() => setEmailTab('register')}
+                className={`min-h-[34px] rounded-lg text-xs cursor-pointer ${
+                  emailTab === 'register' ? 'segment-active' : 'segment-idle'
+                }`}
+              >
+                إنشاء حساب جديد
+              </button>
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="auth-email" className="text-xs text-body">البريد الإلكتروني</label>
+              <div className="relative">
+                <Mail className="h-4 w-4 text-subtle absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                <input
+                  id="auth-email"
+                  type="email"
+                  dir="ltr"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@example.com"
+                  className="field-control min-h-[44px] w-full rounded-xl pr-10 pl-3.5 text-sm text-right"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="auth-password" className="text-xs text-body">كلمة المرور</label>
+              <input
+                id="auth-password"
+                type="password"
+                dir="ltr"
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••"
+                className="field-control min-h-[44px] w-full rounded-xl px-3.5 text-sm text-right"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={isSigningIn}
+              className="surface-gold-cta w-full min-h-[46px] rounded-xl text-sm cursor-pointer disabled:opacity-60"
+            >
+              {isSigningIn
+                ? 'جارٍ المعالجة...'
+                : emailTab === 'login'
+                  ? 'دخول إلى حسابي'
+                  : 'إنشاء حساب جديد'}
+            </button>
+
+            {emailTab === 'login' && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!email.trim()) {
+                    setLocalError('أدخل بريدك الإلكتروني أولاً لإرسال رابط استعادة كلمة المرور.');
+                    return;
+                  }
+                  setLocalError(null);
+                  void onResetPassword(email);
+                }}
+                className="w-full text-center text-xs text-accent hover:underline cursor-pointer"
+              >
+                نسيت كلمة المرور؟
+              </button>
+            )}
+          </form>
+        )}
+
+        <p className="text-center text-[11px] text-subtle">
+          بيانات كل مستخدم محمية ومعزولة تماماً داخل حسابه الشخصي.
         </p>
+      </div>
+
+      <div className="relative z-10 text-center text-[11px] text-subtle">
+        © {new Date().getFullYear()} {APP_IDENTITY.name} — {APP_IDENTITY.slogan}
       </div>
     </div>
   );
