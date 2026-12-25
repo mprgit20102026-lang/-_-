@@ -39,7 +39,7 @@ jobs:
       - name: Build production bundle
         run: npm run build
 
-      - name: Build Android APK (Capacitor 7)
+      - name: Build Android APK with Custom App Icon (Capacitor 7)
         run: |
           npm install --no-save --legacy-peer-deps @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
           cat <<'EOF' > capacitor.config.json
@@ -50,6 +50,60 @@ jobs:
           }
           EOF
           npx cap add android
+
+          # Apply user's custom uploaded app icon across all Android launcher densities
+          python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow
+          python3 - <<'PY'
+          import os
+          from PIL import Image, ImageDraw
+
+          src = Image.open("public/app-icon.png").convert("RGBA")
+          res_dir = "android/app/src/main/res"
+
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+          fg_sizes = {
+              "mipmap-mdpi": 108,
+              "mipmap-hdpi": 162,
+              "mipmap-xhdpi": 216,
+              "mipmap-xxhdpi": 324,
+              "mipmap-xxxhdpi": 432,
+          }
+
+          for folder, sz in sizes.items():
+              out_dir = os.path.join(res_dir, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              icon = src.resize((sz, sz), Image.LANCZOS)
+              icon.save(os.path.join(out_dir, "ic_launcher.png"))
+
+              # Round launcher icon
+              mask = Image.new("L", (sz, sz), 0)
+              ImageDraw.Draw(mask).ellipse((0, 0, sz - 1, sz - 1), fill=255)
+              round_icon = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+              round_icon.paste(icon, (0, 0), mask)
+              round_icon.save(os.path.join(out_dir, "ic_launcher_round.png"))
+
+          # Adaptive icon foreground (safe-zone padded on deep royal navy canvas)
+          for folder, fsz in fg_sizes.items():
+              out_dir = os.path.join(res_dir, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              inner = int(fsz * 0.72)
+              offset = (fsz - inner) // 2
+              fg = Image.new("RGBA", (fsz, fsz), (6, 22, 58, 255))
+              fg.paste(src.resize((inner, inner), Image.LANCZOS), (offset, offset))
+              fg.save(os.path.join(out_dir, "ic_launcher_foreground.png"))
+
+          bg_xml = os.path.join(res_dir, "values", "ic_launcher_background.xml")
+          os.makedirs(os.path.dirname(bg_xml), exist_ok=True)
+          with open(bg_xml, "w", encoding="utf-8") as f:
+              f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#06163a</color>\n</resources>\n')
+          PY
+
           npx cap sync android
           chmod +x android/gradlew
           (cd android && ./gradlew assembleDebug --no-daemon)

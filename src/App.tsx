@@ -7,14 +7,9 @@ import { LuxurySplashIntro } from './components/LuxurySplashIntro';
 import { installGlobalClickSound } from './lib/clickSound';
 import {
   checkRedirectSignIn,
-  emailSignIn,
-  emailSignUp,
   googleSignIn,
   googleSignInRedirect,
   mapAuthErrorToArabic,
-  reloadUser,
-  resendVerificationEmail,
-  resetUserPassword,
   signOutAccount,
   subscribeAuth,
   testConnection,
@@ -68,9 +63,6 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
-  const [authSuccess, setAuthSuccess] = useState<string | null>(null);
-  const [verifyBusy, setVerifyBusy] = useState(false);
-  const [verifyMessage, setVerifyMessage] = useState<string | null>(null);
 
   // Active Firestore Workspace State
   const [activeCompanyId, setActiveCompanyId] = useState<string | null>(null);
@@ -128,10 +120,6 @@ export default function App() {
       (signedInUser) => {
         setUser(signedInUser);
         setIsCheckingAuth(false);
-        if (!signedInUser.emailVerified) {
-          setWorkspaceLoading(false);
-          return;
-        }
         setWorkspaceLoading(true);
         void ensureUserAndCompany(signedInUser)
           .then((compId) => {
@@ -180,7 +168,6 @@ export default function App() {
   const handleSignIn = async () => {
     setIsSigningIn(true);
     setAuthNotice(null);
-    setAuthSuccess(null);
     try {
       await googleSignIn();
     } catch (err) {
@@ -193,7 +180,6 @@ export default function App() {
   const handleSignInRedirect = async () => {
     setIsSigningIn(true);
     setAuthNotice(null);
-    setAuthSuccess(null);
     try {
       await googleSignInRedirect();
     } catch (err) {
@@ -202,89 +188,11 @@ export default function App() {
     }
   };
 
-  const handleEmailSignIn = async (email: string, password: string) => {
-    setIsSigningIn(true);
-    setAuthNotice(null);
-    setAuthSuccess(null);
-    try {
-      await emailSignIn(email, password);
-    } catch (err) {
-      setAuthNotice(mapAuthErrorToArabic(err));
-    } finally {
-      setIsSigningIn(false);
-    }
-  };
-
-  const handleEmailSignUp = async (email: string, password: string) => {
-    setIsSigningIn(true);
-    setAuthNotice(null);
-    setAuthSuccess(null);
-    try {
-      await emailSignUp(email, password);
-      setVerifyMessage('تم إرسال رابط تفعيل الحساب إلى بريدك الإلكتروني. افتح الرسالة واضغط الرابط ثم عُد واضغط «تحققت من بريدي».');
-    } catch (err) {
-      setAuthNotice(mapAuthErrorToArabic(err));
-    } finally {
-      setIsSigningIn(false);
-    }
-  };
-
-  const handleResetPassword = async (email: string) => {
-    setIsSigningIn(true);
-    setAuthNotice(null);
-    setAuthSuccess(null);
-    try {
-      await resetUserPassword(email);
-      setAuthSuccess('تم إرسال رابط استعادة كلمة المرور إلى بريدك الإلكتروني.');
-    } catch (err) {
-      setAuthNotice(mapAuthErrorToArabic(err));
-    } finally {
-      setIsSigningIn(false);
-    }
-  };
-
-  const handleCheckEmailVerified = async () => {
-    if (!user) return;
-    setVerifyBusy(true);
-    setVerifyMessage(null);
-    try {
-      const updated = await reloadUser(user);
-      if (updated.emailVerified) {
-        setUser(updated);
-        setWorkspaceLoading(true);
-        const compId = await ensureUserAndCompany(updated);
-        setActiveCompanyId(compId);
-        if (compId) await fetchWorkspace(updated, compId);
-        else setWorkspaceLoading(false);
-      } else {
-        setVerifyMessage('لم يتم تأكيد البريد الإلكتروني بعد. افتح الرسالة في بريدك واضغط رابط التفعيل أولاً.');
-      }
-    } catch (err) {
-      setVerifyMessage(mapAuthErrorToArabic(err));
-    } finally {
-      setVerifyBusy(false);
-    }
-  };
-
-  const handleResendVerification = async () => {
-    if (!user) return;
-    setVerifyBusy(true);
-    try {
-      await resendVerificationEmail(user);
-      setVerifyMessage('أُعيد إرسال رابط التفعيل إلى بريدك الإلكتروني. تحقّق من صندوق الوارد أو الرسائل غير المرغوب فيها.');
-    } catch (err) {
-      setVerifyMessage(mapAuthErrorToArabic(err));
-    } finally {
-      setVerifyBusy(false);
-    }
-  };
-
   const handleSignOut = async () => {
     await signOutAccount();
     setUser(null);
     setActiveCompanyId(null);
     setWorkspace(EMPTY_WORKSPACE);
-    setVerifyMessage(null);
   };
 
   const handleCreateCompany = async (data: {
@@ -329,7 +237,7 @@ export default function App() {
     );
   }
 
-  // 3. Mandatory Account Sign-In Gate (cannot bypass)
+  // 3. Mandatory Google Sign-In Gate (cannot bypass)
   if (!user) {
     return (
       <AuthGateScreen
@@ -337,57 +245,9 @@ export default function App() {
         onToggleTheme={toggleTheme}
         onSignInGoogle={() => void handleSignIn()}
         onSignInGoogleRedirect={() => void handleSignInRedirect()}
-        onEmailSignIn={handleEmailSignIn}
-        onEmailSignUp={handleEmailSignUp}
-        onResetPassword={handleResetPassword}
         isSigningIn={isSigningIn}
         notice={authNotice}
-        successNotice={authSuccess}
       />
-    );
-  }
-
-  // 3.5 Email verification gate for Email/Password accounts (required by Firestore security rules)
-  if (!user.emailVerified) {
-    return (
-      <div className="min-h-[100svh] flex items-center justify-center p-4 bg-canvas">
-        <div className="max-w-md w-full surface-royal rounded-3xl p-6 sm:p-8 text-center space-y-4">
-          <h1 className="text-xl font-bold text-heading">تفعيل البريد الإلكتروني</h1>
-          <p className="text-xs sm:text-sm text-body leading-relaxed">
-            لحماية بياناتك، أرسلنا رابط تفعيل إلى <span dir="ltr" className="font-mono text-accent">{user.email}</span>. افتح الرابط ثم اضغط الزر أدناه.
-          </p>
-          {verifyMessage && (
-            <div role="status" className="rounded-xl border border-gold-soft bg-surface-subtle px-4 py-3 text-xs text-heading">
-              {verifyMessage}
-            </div>
-          )}
-          <div className="space-y-2.5 pt-2">
-            <button
-              type="button"
-              disabled={verifyBusy}
-              onClick={() => void handleCheckEmailVerified()}
-              className="surface-gold-cta w-full min-h-[46px] rounded-xl text-sm cursor-pointer disabled:opacity-60"
-            >
-              {verifyBusy ? 'جارٍ التحقق...' : 'تحققت من بريدي — دخول الآن'}
-            </button>
-            <button
-              type="button"
-              disabled={verifyBusy}
-              onClick={() => void handleResendVerification()}
-              className="w-full min-h-[42px] rounded-xl border hairline-divider bg-surface-subtle text-xs font-semibold text-heading cursor-pointer disabled:opacity-60"
-            >
-              إعادة إرسال رابط التفعيل
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleSignOut()}
-              className="w-full min-h-[40px] rounded-xl text-xs text-rose-500 hover:underline cursor-pointer"
-            >
-              تسجيل الخروج
-            </button>
-          </div>
-        </div>
-      </div>
     );
   }
 

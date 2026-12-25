@@ -1,0 +1,26 @@
+{
+  "name": "فاتورتك بإيدك",
+  "short_name": "فاتورتك بإيدك",
+  "description": "كل أعمالك وحساباتك بين يديك — نظام فواتير ومحاسبة ومخزون متكامل.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#050b18",
+  "theme_color": "#060d1f",
+  "icons": [
+    {
+      "src": "./app-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./app-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

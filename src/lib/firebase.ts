@@ -1,15 +1,10 @@
 import { initializeApp } from 'firebase/app';
 import {
   browserPopupRedirectResolver,
-  createUserWithEmailAndPassword,
   getAuth,
   getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
-  reload,
-  sendEmailVerification,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
   signOut,
@@ -32,11 +27,11 @@ export const auth = getAuth(app);
 export const DRIVE_BACKUP_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 export const SCOPES = [DRIVE_BACKUP_SCOPE];
 
-// Minimal provider for fast, reliable sign-in (avoids failing login due to Drive scope consent)
+// Minimal provider for reliable Google Sign-In
 const basicGoogleProvider = new GoogleAuthProvider();
 basicGoogleProvider.setCustomParameters({ prompt: 'select_account' });
 
-// Drive backup provider requested incrementally only when using Google Drive Backup
+// Drive backup scope requested incrementally only when accessing Google Drive Backup
 const driveGoogleProvider = new GoogleAuthProvider();
 SCOPES.forEach((scope) => driveGoogleProvider.addScope(scope));
 driveGoogleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -45,56 +40,30 @@ driveGoogleProvider.setCustomParameters({ prompt: 'select_account' });
 let isSigningIn = false;
 let cachedDriveToken: string | null = null;
 
-export function isCapacitorNative(): boolean {
-  if (typeof window === 'undefined') return false;
-  const win = window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } };
-  if (typeof win.Capacitor?.isNativePlatform === 'function') {
-    return win.Capacitor.isNativePlatform();
-  }
-  return (
-    window.location.protocol === 'capacitor:' ||
-    (window.location.hostname === 'localhost' && /; wv\)/i.test(navigator.userAgent))
-  );
-}
-
 export function mapAuthErrorToArabic(error: unknown): string {
   const code =
     typeof error === 'object' && error !== null && 'code' in error
       ? String((error as { code?: unknown }).code || '')
       : '';
-  const host = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
+  const host = typeof window !== 'undefined' ? window.location.hostname : '';
 
   switch (code) {
     case 'auth/unauthorized-domain':
-      return `النطاق الحالي (${host}) غير مضاف في النطاقات المسموحة داخل Firebase Authentication. أضف "${host}" في Authorized domains أو سجّل الدخول بالبريد الإلكتروني وكلمة المرور.`;
+      return `النطاق الحالي (${host}) غير مدعوم لتسجيل الدخول بـ Google على هذا المشروع. افتح رابط التطبيق المنشور عبر المتصفح لتسجيل الدخول بنجاح.`;
     case 'auth/popup-blocked':
-      return 'تم حظر نافذة تسجيل الدخول المنبثقة. اسمح بالنوافذ المنبثقة أو استخدم زر «الدخول عبر إعادة التوجيه».';
+      return 'تم حظر النافذة المنبثقة. اسمح بالنوافذ المنبثقة أو اضغط «المحاولة عبر إعادة التوجيه».';
     case 'auth/popup-closed-by-user':
       return 'تم إغلاق نافذة تسجيل الدخول قبل إكمال العملية.';
     case 'auth/cancelled-popup-request':
       return 'تم إلغاء الطلب السابق، يرجى المحاولة مرة أخرى.';
     case 'auth/operation-not-supported-in-this-environment':
-      return 'هذه البيئة لا تدعم نوافذ Google المنبثقة. استخدم الدخول بالبريد الإلكتروني وكلمة المرور أو افتح الرابط من متصفح Chrome.';
-    case 'auth/operation-not-allowed':
-      return 'طريقة الدخول هذه غير مفعّلة حالياً في إعدادات Firebase Authentication. فعّلها من لوحة Firebase أو استخدم Google.';
-    case 'auth/invalid-email':
-      return 'صيغة البريد الإلكتروني غير صحيحة.';
-    case 'auth/invalid-credential':
-    case 'auth/wrong-password':
-    case 'auth/user-not-found':
-      return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
-    case 'auth/email-already-in-use':
-      return 'هذا البريد مسجّل مسبقاً. بدّل إلى تبويب «تسجيل الدخول».';
-    case 'auth/weak-password':
-      return 'كلمة المرور ضعيفة — استخدم 6 أحرف على الأقل.';
-    case 'auth/too-many-requests':
-      return 'محاولات كثيرة متتالية. انتظر قليلاً ثم أعد المحاولة.';
+      return 'هذه البيئة لا تدعم نافذة Google المنبثقة. افتح رابط التطبيق في متصفح Chrome أو Safari.';
     case 'auth/network-request-failed':
       return 'تعذر الاتصال بالإنترنت. تحقق من الشبكة أو أوقف VPN وأعد المحاولة.';
     default:
       return code
-        ? `تعذر تسجيل الدخول (${code}). إذا كنت داخل التطبيق على الهاتف جرّب الدخول بالبريد الإلكتروني أو افتح النسخة في متصفح Chrome.`
-        : 'تعذر تسجيل الدخول. يرجى التحقق من الاتصال بالإنترنت والمحاولة مجدداً.';
+        ? `تعذر تسجيل الدخول بـ Google (${code}). تحقق من الاتصال بالإنترنت وأعد المحاولة من متصفح Chrome.`
+        : 'تعذر تسجيل الدخول بـ Google. يرجى التحقق من الاتصال بالإنترنت والمحاولة مجدداً.';
   }
 }
 
@@ -163,40 +132,6 @@ export async function googleSignInRedirect(): Promise<void> {
   } finally {
     isSigningIn = false;
   }
-}
-
-export async function emailSignIn(email: string, password: string): Promise<User> {
-  isSigningIn = true;
-  try {
-    const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-    return cred.user;
-  } finally {
-    isSigningIn = false;
-  }
-}
-
-export async function emailSignUp(email: string, password: string): Promise<User> {
-  isSigningIn = true;
-  try {
-    const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-    await sendEmailVerification(cred.user).catch(() => {});
-    return cred.user;
-  } finally {
-    isSigningIn = false;
-  }
-}
-
-export async function resendVerificationEmail(user: User): Promise<void> {
-  await sendEmailVerification(user);
-}
-
-export async function reloadUser(user: User): Promise<User> {
-  await reload(user);
-  return auth.currentUser || user;
-}
-
-export async function resetUserPassword(email: string): Promise<void> {
-  await sendPasswordResetEmail(auth, email.trim());
 }
 
 export async function refreshDriveToken(): Promise<string | null> {
