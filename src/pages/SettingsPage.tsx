@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
+  Code2,
   LogOut,
   Moon,
   Sun,
@@ -39,7 +40,7 @@ interface SettingsPageProps {
   onSignOut: () => void;
 }
 
-type SettingsTab = 'workspace' | 'backup' | 'guide' | 'platforms';
+type SettingsTab = 'workspace' | 'backup' | 'guide' | 'platforms' | 'developer';
 
 const GUIDE_SECTIONS = [
   {
@@ -153,6 +154,7 @@ export function SettingsPage({
               { id: 'backup', label: 'نسخ Google Drive' },
               { id: 'guide', label: 'شرح التطبيق' },
               { id: 'platforms', label: 'المنصات وGitHub' },
+              { id: 'developer', label: 'المطور' },
             ] as const
           ).map((tab) => (
             <button
@@ -408,6 +410,39 @@ export function SettingsPage({
             </p>
           </section>
         </div>
+      )}
+
+      {activeTab === 'developer' && (
+        <section className="surface-royal rounded-2xl p-6 sm:p-8 space-y-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-gold-soft bg-surface-subtle">
+              <Code2 className="h-6 w-6 text-accent" aria-hidden="true" />
+            </div>
+            <div>
+              <h2 className="text-lg sm:text-xl font-bold text-heading">المطور</h2>
+              <p className="text-xs sm:text-sm text-subtle">
+                صاحب الفكرة والمشرف على تطوير نظام «{APP_IDENTITY.name}»
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-t hairline-divider pt-5">
+            <div className="rounded-2xl border hairline-divider bg-surface-subtle p-4 space-y-1">
+              <p className="text-[11px] font-medium text-subtle">الاسم</p>
+              <p className="text-sm sm:text-base font-bold text-heading">محمد أهيب النقشبندي</p>
+            </div>
+            <div className="rounded-2xl border hairline-divider bg-surface-subtle p-4 space-y-1">
+              <p className="text-[11px] font-medium text-subtle">العمر</p>
+              <p className="text-sm sm:text-base font-bold text-heading">١٥ سنة</p>
+            </div>
+            <div className="rounded-2xl border hairline-divider bg-surface-subtle p-4 space-y-1">
+              <p className="text-[11px] font-medium text-subtle">المجال</p>
+              <p className="text-sm sm:text-base font-bold text-accent">
+                هندسة <span dir="ltr" className="inline-block">IT</span>
+              </p>
+            </div>
+          </div>
+        </section>
       )}
     </div>
   );
